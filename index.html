@@ -130,8 +130,8 @@ table.mx.st td.c{cursor:default}table.mx td.bad{outline:3px solid var(--ko);outl
 // ===== CONFIGURAZIONE =====
 var API_URL = "https://script.google.com/macros/s/AKfycbz7rufIHmRGmm5CnyR3UQXiHZxR7qIk9EPQBp26WNhd3IRGpS_BQN2sWb2zWzJEMRsI/exec";   // web app Apps Script; se vuoto: modalità locale
 var T1 = 12*60, T2 = 6*60, MAXATT = 3;
-var METHODS = ['matrice','albero','esclusione'];
-var MLAB = {matrice:'Matrice',albero:'Albero delle ipotesi',esclusione:'Esclusione'};
+var METHODS = ['matrice','albero'];
+var MLAB = {matrice:'Matrice',albero:'Albero delle ipotesi',esclusione:'Esclusione (non più usato)'};
 // ==========================
 var P = ['tintore','notaio','fornaio','vinaio','vescovo'];
 var PN = {tintore:'Tintore',notaio:'Notaio',fornaio:'Fornaio',vinaio:'Vinaio',vescovo:'Vescovo'};
@@ -151,17 +151,17 @@ $('edLine').innerHTML='Edizione: <b>'+esc(ED)+'</b>'+(EDAUTO?' (codice automatic
 var gs='';for(var i=1;i<=8;i++)gs+='<option value="'+i+'">'+i+'</option>';$('gSel').innerHTML=gs;
 var gq=parseInt(qp.get('g'));if(gq>=1&&gq<=8)$('gSel').value=gq;
 
-function methodFor(g){var off=0;for(var i=0;i<ED.length;i++)off+=ED.charCodeAt(i);return METHODS[((g-1)+off)%3]}
+function methodFor(g){var off=0;for(var i=0;i<ED.length;i++)off+=ED.charCodeAt(i);return METHODS[((g-1)+off)%METHODS.length]}
 
 // stato del gruppo
 var G=0,S=null;
 function skey(g){return 'am_'+ED+'_'+g}
 function save(){lsSet(skey(G),JSON.stringify(S))}
-function newState(){return {t0:Date.now(),hist:[],ph:1,t2s:0,m:'',a1:0,a2:0,ok1:false,ok2:false,t1:0,t2:0,ans:{},notes:'',mat:{},tree:[],ex:[]}}
+function newState(){return {t0:Date.now(),hist:[],ph:1,t2s:0,m:'',a1:0,a2:0,ok1:false,ok2:false,t1:0,t2:0,ans:{},notes:'',mat:{},tree:[]}}
 
 $('bStart').onclick=function(){
  G=+$('gSel').value;var old=lsGet(skey(G));
- S=old?JSON.parse(old):newState();if(!S.hist)S.hist=[];
+ S=old?JSON.parse(old):newState();if(!S.hist)S.hist=[];if(S.m==='esclusione')S.m='matrice';
  if(!old){save();sync('F1')}
  enter();
 };
@@ -231,7 +231,7 @@ $('bHome').onclick=function(){show('vCover')};
 
 function sync(st){
  if(!API_URL)return;
- var b=JSON.stringify({action:'amici',e:ED,g:G,m:S.ph>=2?S.m:'',st:st,t1:S.t1,ok1:S.ok1,a1:S.a1,t2:S.t2,ok2:S.ok2,a2:S.a2,h:S.hist,mx:matStr(S.mat),tr:treeC(S.tree),ex:S.ex.map(function(x){return [x.p,x.j,x.w]}),nt:String(S.notes||'').slice(0,4000)});
+ var b=JSON.stringify({action:'amici',e:ED,g:G,m:S.ph>=2?S.m:'',st:st,t1:S.t1,ok1:S.ok1,a1:S.a1,t2:S.t2,ok2:S.ok2,a2:S.a2,h:S.hist,mx:matStr(S.mat),tr:treeC(S.tree),ex:[],nt:String(S.notes||'').slice(0,4000)});
  fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:b}).catch(function(){
   fetch(API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:b}).catch(function(){})});
 }
@@ -244,9 +244,9 @@ function buildTool(){
  var box=$('toolBox');
  if(S.ph==1){box.innerHTML='';return}
  var m=S.m,h='<div class="card"><h2>Strumento assegnato: '+MLAB[m]+'</h2>';
- if(m=='matrice')h+=toolMatrice();else if(m=='albero')h+=toolAlbero();else h+=toolEsclusione();
+ if(m=='albero')h+=toolAlbero();else h+=toolMatrice();
  box.innerHTML=h+'</div>';
- if(m=='matrice')bindMatrice();else if(m=='albero')bindAlbero();else bindEsclusione();
+ if(m=='albero')bindAlbero();else bindMatrice();
 }
 function opts(sel){var h='';P.forEach(function(p){h+='<option value="'+p+'"'+(sel==p?' selected':'')+'>'+p+'</option>'});return h}
 function popts(){var h='';P.forEach(function(p){h+='<option value="'+p+'">Sig. '+PN[p]+'</option>'});return h}
@@ -297,35 +297,13 @@ function drawTree(){
   save();syncSoon();drawTree();uptgt()}});
 }
 
-// esclusione
-function toolEsclusione(){
- return '<p class="sub" style="margin:0 0 8px">Per ogni esclusione scrivete chi non può fare cosa e perché. Sotto vedete le possibilità che restano.</p>'+
- '<div class="row" style="margin:0 0 8px"><select id="eP">'+popts()+'</select> non può essere <select id="eJ">'+opts()+'</select></div>'+
- '<div class="row" style="margin:0 0 8px"><input class="t" id="eW" placeholder="perché? (indizio o deduzione)" style="max-width:none;flex:1"><button class="btn sm" id="eAdd">Aggiungi</button></div>'+
- '<div id="eLog"></div><h2 style="margin-top:12px">Possibilità rimaste</h2><div id="eRest"></div>';
-}
-function bindEsclusione(){
- $('eAdd').onclick=function(){var w=$('eW').value.trim();if(w.length<3){toast('Scrivi il perché');return}
-  S.ex.push({p:$('eP').value,j:$('eJ').value,w:w});$('eW').value='';save();syncSoon();drawEx()};
- drawEx();
-}
-function drawEx(){
- var h='<table><tr><th>Escluso</th><th>Perché</th><th></th></tr>';
- S.ex.forEach(function(x,i){h+='<tr><td>Sig. '+PN[x.p]+' ≠ '+x.j+'</td><td>'+esc(x.w)+'</td><td><button class="btn sm sec" data-i="'+i+'">×</button></td></tr>'});
- $('eLog').innerHTML=S.ex.length?h+'</table>':'<p class="sub">Nessuna esclusione ancora.</p>';
- $('eLog').querySelectorAll('button').forEach(function(b){b.onclick=function(){S.ex.splice(+this.getAttribute('data-i'),1);save();syncSoon();drawEx()}});
- var r='';P.forEach(function(p){var ex={};S.ex.forEach(function(x){if(x.p==p)ex[x.j]=1});var left=P.filter(function(j){return !ex[j]});
-  r+='<div><b>Sig. '+PN[p]+'</b></div><div class="rest">'+left.map(function(j){return '<span'+(left.length==1?' class="u"':'')+'>'+j+'</span>'}).join('')+'</div>'});
- $('eRest').innerHTML=r;
-}
-
 // ===== statistiche docente =====
 var TK=null,ROWS=[],SEL='ALL';
 $('bTeach').onclick=function(){var k=prompt('Chiave docente');if(!k)return;TK=k.trim();loadStats(true)};
 $('bBack').onclick=function(){TK=null;show('vCover')};
 $('bRef').onclick=function(){loadStats(false)};
 function loadStats(first){
- if(!API_URL){ROWS=[];for(var g=1;g<=8;g++){var r=lsGet(skey(g));if(r){var s=JSON.parse(r);ROWS.push({e:ED,g:g,m:s.ph>=2?s.m:'',st:s.ph==3?'FINE':s.ph==2?'F2':'F1',t1:s.t1,ok1:s.ok1,a1:s.a1,t2:s.t2,ok2:s.ok2,a2:s.a2,h:s.hist||[],mx:matStr(s.mat),tr:treeC(s.tree),ex:(s.ex||[]).map(function(x){return [x.p,x.j,x.w]}),nt:s.notes})}}
+ if(!API_URL){ROWS=[];for(var g=1;g<=8;g++){var r=lsGet(skey(g));if(r){var s=JSON.parse(r);ROWS.push({e:ED,g:g,m:s.ph>=2?s.m:'',st:s.ph==3?'FINE':s.ph==2?'F2':'F1',t1:s.t1,ok1:s.ok1,a1:s.a1,t2:s.t2,ok2:s.ok2,a2:s.a2,h:s.hist||[],mx:matStr(s.mat),tr:treeC(s.tree),ex:[],nt:s.notes})}}
   $('stSrc').textContent='Modalità locale (nessun foglio collegato): solo questo dispositivo.';SEL=ED;draw();show('vStats');return}
  $('stSrc').textContent='Caricamento…';if(first)show('vStats');
  fetch(API_URL+'?action=amici_stats&key='+encodeURIComponent(TK)).then(function(r){return r.json()}).then(function(j){
@@ -379,9 +357,9 @@ function grpCard(r){
  return '<div class="gc"><div class="gh"><b>Gruppo '+r.g+'</b> <span class="pill'+(m?' m':'')+'">'+(m?MLAB[m]:'senza strumento')+'</span><span class="sub">'+ST[r.st]+' · '+res+'</span></div>'+body+'</div>';
 }
 function galleryHtml(rs){
- var cnt={all:rs.length,att:0,matrice:0,albero:0,esclusione:0};
- rs.forEach(function(r){var h=pj(r.h)||[];if(h.some(function(x){return x[0]==1}))cnt.att++;if(r.m)cnt[r.m]++});
- var L=[['all','Tutto'],['att','Per tentativi'],['matrice','Matrice'],['albero','Albero'],['esclusione','Esclusione']];
+ var cnt={all:rs.length,att:0,matrice:0,albero:0};
+ rs.forEach(function(r){var h=pj(r.h)||[];if(h.some(function(x){return x[0]==1}))cnt.att++;if(r.m&&cnt[r.m]!=null)cnt[r.m]++});
+ var L=[['all','Tutto'],['att','Per tentativi'],['matrice','Matrice'],['albero','Albero']];
  var c='<div class="chips noprint" id="chipsF">';L.forEach(function(x){c+='<span class="chip'+(FIL==x[0]?' on':'')+'" data-f="'+x[0]+'">'+x[1]+' ('+cnt[x[0]]+')</span>'});c+='</div>';
  var cards=rs.slice().sort(function(a,b){return a.g-b.g}).map(grpCard).join('');
  return '<div class="card"><h2>Come hanno lavorato i gruppi</h2><p class="sub" style="margin:0 0 6px">Scegli un filtro per proiettare un solo modo di lavorare, gruppo per gruppo.</p>'+c+(cards||'<p class="sub">Nessun dettaglio disponibile per questo filtro.</p>')+'</div>';
